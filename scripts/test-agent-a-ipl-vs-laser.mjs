@@ -8,7 +8,7 @@ const read=p=>readFile(new URL(p,root),"utf8");
 
 test("IPL vs laser is educational, indexable and explicit about differences and limits",async()=>{
  const s=await read("src/pages/learn/ipl-vs-laser-hair-removal.astro");
- assert.match(s,/IPL vs Laser Hair Removal: Key Differences/);
+ assert.match(s,/title="IPL vs Laser Hair Removal: What’s the Difference\? \| CYPH\/1"/);
  assert.match(s,/filtered, broad-spectrum flash/);
  assert.match(s,/IPL is not a laser/);
  assert.match(s,/Hair-reduction principle/);
