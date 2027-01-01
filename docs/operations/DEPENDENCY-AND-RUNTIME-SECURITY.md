@@ -1,7 +1,7 @@
 # Dependency and runtime security
 
 **Status:** Automated engineering baseline; production runtime review outstanding  
-**Last engineering update:** 7 September 2026
+**Last engineering update:** 1 January 2027
 
 ## Purpose
 
@@ -92,27 +92,68 @@ security owner. Record the advisory, affected version, reachability evidence,
 compensating control, expiry date and upgrade owner. Do not reduce the global
 audit threshold to make one alert pass.
 
+
 ## Current evidence and remaining gates
 
-On **7 September 2026**, the production dependency audit reported zero known
-vulnerabilities. The complete audit reported four high-severity `fast-uri`
-advisories propagated through the development-only `@astrojs/check` language
-server chain. No upstream fix was available. The affected chain is not installed
-by `npm ci --omit=dev` and does not execute in the customer or operations
-runtime.
+On **1 January 2027**, the production dependency audit reported zero known
+vulnerabilities following the migration of Astro, `@astrojs/sitemap` and
+`sharp` into development dependencies.
 
-A narrowly matched exception accepts only the eight reported build-chain
-package entries and four advisory URLs. It expires on **8 October 2026**, fails
-for any new advisory/package or production finding, and must be removed earlier
-if an upstream fix becomes available. This is a time-bounded engineering
-assessment, not a general waiver of high-severity findings.
+The complete audit reported five vulnerable package entries in the Astro/SVGO
+build-tool dependency chain:
+
+- `astro` — moderate
+- `svgo` — moderate
+- `css-select` — high
+- `css-what` — moderate
+- `domutils` — high
+
+These entries represent nine distinct advisories:
+
+- GHSA-4x64-245j-54h4
+- GHSA-2xp8-p559-r942
+- GHSA-9j36-46c5-8qff
+- GHSA-42h4-gpjh-8xhf
+- GHSA-qx47-vpjg-465w
+- GHSA-f3vc-4w2g-4762
+- GHSA-5pwf-qwq7-cwxj
+- GHSA-pvqx-4ghw-x6gp
+- GHSA-67qx-9g9r-35qr
+
+Astro 7.5.8 and SVGO 4.1.0 are the latest versions available at this review.
+SVGO requires css-select 6 and css-what 7. The newer patched major versions
+of the selector packages are outside those declared compatibility ranges.
+The npm force-fix recommendation would downgrade Astro to 5.15.9 and is not
+accepted as a safe remediation.
+
+A temporary, narrowly matched exception accepts only the five named package
+entries and nine advisory URLs. It permits moderate and high severity findings
+only for those packages, rejects unexpected packages and advisories, and
+continues to reject every production vulnerability.
+
+The exception expires on **1 April 2027** and must be removed earlier if a
+compatible upstream fix becomes available. This is a temporary engineering
+risk acceptance, not confirmation that the vulnerabilities are harmless.
+
+Validation recorded for the remediation branch:
+
+- `npm ci` completed successfully.
+- Production build completed, generating 18 pages.
+- Astro checks completed with zero errors and zero warnings.
+- Commerce tests: 294 passed, 3 skipped, zero failures.
+- Dependency audit policy tests: 12 passed.
+- Production dependency audit: zero vulnerabilities.
+- Complete audit: nine explicitly accepted build-tool advisories.
+
+The exception still requires an accountable security owner and approver to be
+recorded before it can be considered formally approved.
 
 The following remain launch gates:
 
+- [ ] Record the accountable security owner and exception approver.
 - [ ] Review the first Dependabot npm and GitHub Actions pull requests.
-- [ ] Upgrade the Astro check chain when a `fast-uri` fix is available and
-      remove the temporary exception no later than 8 October 2026.
+- [ ] Remove the temporary exception when compatible upstream fixes become
+      available, and no later than 1 April 2027.
 - [ ] Review deployed Render runtime and PostgreSQL maintenance configuration.
-- [ ] Assign an accountable security owner and exception approver.
 - [ ] Define a response target and backup owner for urgent alerts.
 - [ ] Repeat the audit and runtime review immediately before production launch.
