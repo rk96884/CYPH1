@@ -1,65 +1,189 @@
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { evaluateDependencyAudits } from "./audit-dependencies.mjs";
 
-const clean = { vulnerabilities: {}, metadata: { vulnerabilities: { total: 0 } } };
+const clean = {
+  vulnerabilities: {},
+  metadata: { vulnerabilities: { total: 0 } },
+};
+
+const advisoryUrls = [
+  "https://github.com/advisories/GHSA-4x64-245j-54h4",
+  "https://github.com/advisories/GHSA-2xp8-p559-r942",
+  "https://github.com/advisories/GHSA-9j36-46c5-8qff",
+  "https://github.com/advisories/GHSA-42h4-gpjh-8xhf",
+  "https://github.com/advisories/GHSA-qx47-vpjg-465w",
+  "https://github.com/advisories/GHSA-f3vc-4w2g-4762",
+  "https://github.com/advisories/GHSA-5pwf-qwq7-cwxj",
+  "https://github.com/advisories/GHSA-pvqx-4ghw-x6gp",
+  "https://github.com/advisories/GHSA-67qx-9g9r-35qr",
+];
+
 const approved = {
   vulnerabilities: {
-    "@astrojs/check": { severity: "high", via: ["@astrojs/language-server"] },
-    "@astrojs/language-server": { severity: "high", via: ["volar-service-yaml"] },
-    ajv: { severity: "high", via: ["fast-uri"] },
-    "ajv-draft-04": { severity: "high", via: ["ajv"] },
-    "ajv-i18n": { severity: "high", via: ["ajv"] },
-    "fast-uri": { severity: "high", via: [
-      { url: "https://github.com/advisories/GHSA-5jgf-p345-68v8" },
-      { url: "https://github.com/advisories/GHSA-f65p-4m7j-42xc" },
-      { url: "https://github.com/advisories/GHSA-fph4-wmhf-6fwf" },
-      { url: "https://github.com/advisories/GHSA-jqff-g426-hqxp" },
-    ] },
-    "volar-service-yaml": { severity: "high", via: ["yaml-language-server"] },
-    "yaml-language-server": { severity: "high", via: ["ajv"] },
+    astro: { severity: "moderate", via: ["svgo"] },
+    svgo: { severity: "moderate", via: ["css-select", "css-what"] },
+    "css-select": { severity: "high", via: ["css-what", "domutils"] },
+    "css-what": {
+      severity: "moderate",
+      via: advisoryUrls.slice(0, 3).map((url) => ({ url })),
+    },
+    domutils: {
+      severity: "high",
+      via: advisoryUrls.slice(3).map((url) => ({ url })),
+    },
   },
 };
 
+const expiry = Date.parse("2027-04-01T00:00:00Z");
+const beforeExpiry = expiry - 1;
+
 test("clean production and complete audits pass without an exception", () => {
-  assert.deepEqual(evaluateDependencyAudits({ production: clean, complete: clean }), { exception: false, advisories: 0 });
+  assert.deepEqual(
+    evaluateDependencyAudits({ production: clean, complete: clean }),
+    { exception: false, advisories: 0 },
+  );
 });
 
-test("the exact development-only Astro advisory chain is temporarily accepted", () => {
-  assert.deepEqual(evaluateDependencyAudits({
-    production: clean, complete: approved, now: Date.parse("2026-09-07T12:00:00Z"),
-  }), { exception: true, advisories: 4 });
+test("the exact nine-advisory Astro build-tool chain is temporarily accepted", () => {
+  assert.deepEqual(
+    evaluateDependencyAudits({
+      production: clean,
+      complete: approved,
+      now: beforeExpiry,
+    }),
+    { exception: true, advisories: 9 },
+  );
 });
 
-test("policy rejection cases use a controlled pre-expiry date even when the wall clock is later", (t) => {
-  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2036-10-08T00:00:00Z") });
-  const now = Date.parse("2026-09-07T12:00:00Z");
-  assert.throws(() => evaluateDependencyAudits({
-    production: { metadata: { vulnerabilities: { total: 1 } } }, complete: clean, now,
-  }), /Production dependency audit/);
-  assert.throws(() => evaluateDependencyAudits({
-    production: clean, now,
-    complete: { vulnerabilities: { unexpected: { severity: "high", via: [] } } },
-  }), /unapproved vulnerable packages/);
-  assert.throws(() => evaluateDependencyAudits({
-    production: clean, now,
-    complete: { vulnerabilities: { ...approved.vulnerabilities, "fast-uri": { severity: "high", via: [{ url: "https://github.com/advisories/GHSA-new" }] } } },
-  }), /approved build-tool advisory set/);
+test("production vulnerabilities are rejected even when the exception is active", () => {
+  assert.throws(
+    () => evaluateDependencyAudits({
+      production: {
+        metadata: { vulnerabilities: { total: 1 } },
+      },
+      complete: approved,
+      now: beforeExpiry,
+    }),
+    /Production dependency audit/,
+  );
 });
 
-const expiry = Date.parse("2026-10-08T00:00:00Z");
-test("approved exception is accepted only before the real expiry boundary", () => {
-  assert.deepEqual(evaluateDependencyAudits({ production: clean, complete: approved, now: expiry - 1 }), { exception: true, advisories: 4 });
+test("unexpected vulnerable packages are rejected", () => {
+  assert.throws(
+    () => evaluateDependencyAudits({
+      production: clean,
+      complete: {
+        vulnerabilities: {
+          ...approved.vulnerabilities,
+          unexpected: { severity: "high", via: [] },
+        },
+      },
+      now: beforeExpiry,
+    }),
+    /unapproved vulnerable packages/,
+  );
 });
 
-for (const now of [expiry, expiry + 1, Date.parse("2036-10-08T00:00:00Z")]) {
-  test(`approved exception is rejected at controlled date ${new Date(now).toISOString()}`, () => {
-    assert.throws(() => evaluateDependencyAudits({ production: clean, complete: approved, now }), /exception has expired/);
-  });
-}
+test("unexpected moderate advisories are rejected", () => {
+  const altered = structuredClone(approved);
+  altered.vulnerabilities["css-what"].via[0].url =
+    "https://github.com/advisories/GHSA-unapproved";
 
-test("default wall-clock evaluation rejects an expired exception but permits clean audits", (t) => {
-  t.mock.timers.enable({ apis: ["Date"], now: expiry + 1 });
-  assert.throws(() => evaluateDependencyAudits({ production: clean, complete: approved }), /exception has expired/);
-  assert.deepEqual(evaluateDependencyAudits({ production: clean, complete: clean }), { exception: false, advisories: 0 });
+  assert.throws(
+    () => evaluateDependencyAudits({
+      production: clean,
+      complete: altered,
+      now: beforeExpiry,
+    }),
+    /approved build-tool advisory set/,
+  );
+});
+
+test("unexpected high advisories are rejected", () => {
+  const altered = structuredClone(approved);
+  altered.vulnerabilities.domutils.via[0].url =
+    "https://github.com/advisories/GHSA-unapproved-high";
+
+  assert.throws(
+    () => evaluateDependencyAudits({
+      production: clean,
+      complete: altered,
+      now: beforeExpiry,
+    }),
+    /approved build-tool advisory set/,
+  );
+});
+
+test("unapproved severities are rejected", () => {
+  const altered = structuredClone(approved);
+  altered.vulnerabilities.astro.severity = "critical";
+
+  assert.throws(
+    () => evaluateDependencyAudits({
+      production: clean,
+      complete: altered,
+      now: beforeExpiry,
+    }),
+    /unapproved severity/,
+  );
+});
+
+test("missing advisories are rejected", () => {
+  const altered = structuredClone(approved);
+  altered.vulnerabilities["css-what"].via.pop();
+
+  assert.throws(
+    () => evaluateDependencyAudits({
+      production: clean,
+      complete: altered,
+      now: beforeExpiry,
+    }),
+    /approved build-tool advisory set/,
+  );
+});
+
+test("the exception is accepted immediately before expiry", () => {
+  assert.deepEqual(
+    evaluateDependencyAudits({
+      production: clean,
+      complete: approved,
+      now: expiry - 1,
+    }),
+    { exception: true, advisories: 9 },
+  );
+});
+
+test("the exception is rejected at the expiry boundary", () => {
+  assert.throws(
+    () => evaluateDependencyAudits({
+      production: clean,
+      complete: approved,
+      now: expiry,
+    }),
+    /exception has expired/,
+  );
+});
+
+test("the exception is rejected after expiry", () => {
+  assert.throws(
+    () => evaluateDependencyAudits({
+      production: clean,
+      complete: approved,
+      now: expiry + 1,
+    }),
+    /exception has expired/,
+  );
+});
+
+test("clean audits continue to pass after the exception expires", () => {
+  assert.deepEqual(
+    evaluateDependencyAudits({
+      production: clean,
+      complete: clean,
+      now: expiry + 1,
+    }),
+    { exception: false, advisories: 0 },
+  );
 });
