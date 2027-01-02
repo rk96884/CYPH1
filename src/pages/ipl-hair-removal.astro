@@ -8,9 +8,14 @@ import DeliveryEstimate from "../components/DeliveryEstimate.astro";
 import { launchProduct } from "../data/launch-product";
 import { growthPhases } from "../data/brand";
 import { withBase } from "../utils/base-path";
+import { privateCommercePresentation } from "../config/private-commerce";
 import "../styles/product.css";
 const productMotionEnabled = import.meta.env.PUBLIC_PRODUCT_MOTION_ENABLED === "true";
 const deliveryEstimateEnabled = import.meta.env.PUBLIC_DELIVERY_ESTIMATE_ENABLED === "true" && import.meta.env.PUBLIC_COMMERCE_UI_ENABLED === "true";
+const commercePresentation = privateCommercePresentation();
+const testCheckoutHref = commercePresentation
+  ? withBase(`private-commerce/${encodeURIComponent(commercePresentation.productSlug)}/`)
+  : undefined;
 const price = new Intl.NumberFormat("en-GB", { style: "currency", currency: launchProduct.intendedPrice.currency }).format(launchProduct.intendedPrice.amount);
 const signup = withBase("#early-access"); // Resolves to homepage #early-access from the product route.
 // Project-owner-confirmed manual and usage-card evidence, 7 October 2026.
@@ -43,6 +48,10 @@ const structuredData = {
           {deliveryEstimateEnabled && <DeliveryEstimate />}
           <a class="button" href={signup}>Join the launch list</a>
           <p class="form-note">Get product updates and launch availability information by email. No payment or pre-order; you can unsubscribe at any time.</p>
+          {testCheckoutHref && <div class="product-test-checkout">
+            <a class="button" href={testCheckoutHref}>Open staging test checkout</a>
+            <p class="form-note">Staging test only: this uses a synthetic product and Mollie test mode. No live payment or retail order.</p>
+          </div>}
           <a class="text-link" href="#product-introduction">Explore the device ↓</a>
         </div>
       </div>
