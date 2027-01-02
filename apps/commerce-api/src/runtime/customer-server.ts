@@ -15,6 +15,7 @@ import {
   loadCustomerRouteGates,
   loadCustomerRuntimeOrigin,
   loadPrivateCheckoutFixtureEnabled,
+  loadPrivateStorefrontOrigins,
 } from "./customer-http.js";
 import { requestHeaders } from "./http.js";
 import { createRequestId } from "./observability.js";
@@ -51,11 +52,11 @@ let orderStatus: CustomerHandler = notFound;
 if (gates.checkoutEnabled || gates.paymentWebhooksEnabled) {
   const paymentProvider = createPaymentProviderRegistry(environment).getConfiguredProvider();
   if (gates.checkoutEnabled) {
-    const allowedOrigin = environment.PRIVATE_STOREFRONT_ORIGIN?.trim();
+    const allowedOrigins = loadPrivateStorefrontOrigins(environment);
     const orderStatusBaseUrl = environment.CHECKOUT_ORDER_STATUS_URL?.trim();
     const cancellationBaseUrl = environment.CHECKOUT_CANCELLATION_URL?.trim();
     const webhookUrl = environment.PAYMENT_WEBHOOK_URL?.trim();
-    if (!allowedOrigin || !orderStatusBaseUrl || !cancellationBaseUrl || !webhookUrl) {
+    if (allowedOrigins.length === 0 || !orderStatusBaseUrl || !cancellationBaseUrl || !webhookUrl) {
       throw new Error("Enabled checkout requires the private storefront origin and all checkout callback URLs.");
     }
     const unitTaxMinor = Number(environment.PRIVATE_CHECKOUT_UNIT_TAX_MINOR ?? "0");
@@ -69,13 +70,13 @@ if (gates.checkoutEnabled || gates.paymentWebhooksEnabled) {
     );
     const admission = new CheckoutAdmissionController(loadCheckoutAdmissionConfig(environment));
     checkout = withCheckoutAdmission(
-      (request) => handleCheckoutRequest(request, service, { allowedOrigin }),
+      (request) => handleCheckoutRequest(request, service, { allowedOrigins }),
       admission,
-      allowedOrigin,
+      allowedOrigins,
     );
-    checkoutQuote = withCheckoutAdmission((request) => handleCheckoutQuoteRequest(request, service, { allowedOrigin }), admission, allowedOrigin);
+    checkoutQuote = withCheckoutAdmission((request) => handleCheckoutQuoteRequest(request, service, { allowedOrigins }), admission, allowedOrigins);
     const statusRepository = new PostgresOrderStatusRepository(pool);
-    orderStatus = (request) => handleOrderStatusRequest(request, statusRepository, allowedOrigin);
+    orderStatus = (request) => handleOrderStatusRequest(request, statusRepository, allowedOrigins);
   }
   if (gates.paymentWebhooksEnabled) {
     const processor = new PaymentWebhookProcessor(paymentProvider, new PostgresTransactionRunner(pool));

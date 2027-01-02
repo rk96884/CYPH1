@@ -66,6 +66,23 @@ export const loadPrivateCheckoutFixtureEnabled = (environment: Environment): boo
   return true;
 };
 
+/** Exact HTTPS storefront origins for browser CORS; never accepts wildcard or URL paths. */
+export const loadPrivateStorefrontOrigins = (environment: Environment): readonly string[] => {
+  const legacy = environment.PRIVATE_STOREFRONT_ORIGIN?.trim();
+  const additional = environment.PRIVATE_STOREFRONT_ORIGINS?.split(",").map((value) => value.trim()).filter(Boolean) ?? [];
+  const origins = [...(legacy ? [legacy] : []), ...additional];
+  const normalised: string[] = [];
+  for (const value of origins) {
+    let parsed: URL;
+    try { parsed = new URL(value); } catch { throw new Error("Private storefront origins must be exact HTTPS origins."); }
+    if (parsed.protocol !== "https:" || parsed.username || parsed.password || parsed.pathname !== "/" || parsed.search || parsed.hash) {
+      throw new Error("Private storefront origins must be exact HTTPS origins.");
+    }
+    normalised.push(parsed.origin);
+  }
+  return Object.freeze([...new Set(normalised)]);
+};
+
 export const createCustomerRuntime = (input: Readonly<{
   checkout: Handler;
   checkoutQuote?: Handler;

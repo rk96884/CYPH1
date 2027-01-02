@@ -56,7 +56,10 @@ For isolated Mollie testing, use `PAYMENT_PROVIDER=mollie-test`, a `test_` API
 key and an explicit comma-separated `PAYMENT_CALLBACK_ORIGINS` allowlist. Keep
 `COMMERCE_ENABLED=false` for normal deployments; no public commerce flow exists
 in this milestone. The private test runtime must be protected upstream and pass
-its exact preview origin to the checkout handler. CORS is not authentication.
+exact preview origins to the checkout handler. `PRIVATE_STOREFRONT_ORIGINS` is
+an optional comma-separated allowlist of exact HTTPS origins; the legacy
+`PRIVATE_STOREFRONT_ORIGIN` remains accepted. Do not use wildcard origins. CORS
+is not authentication.
 
 Classic Mollie payment webhooks are parsed from their unmodified raw request
 bytes. Because classic notifications are not signed, the body is treated only
