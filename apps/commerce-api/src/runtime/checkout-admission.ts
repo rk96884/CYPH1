@@ -1,3 +1,5 @@
+import { corsOriginHeaders, type AllowedOrigins } from "../checkout/cors.js";
+
 type Environment = Readonly<Record<string, string | undefined>>;
 type Handler = (request: Request) => Promise<Response>;
 type Clock = () => number;
@@ -59,7 +61,7 @@ export class CheckoutAdmissionController {
   }
 }
 
-const rejected = (retryAfterSeconds: number, request: Request, allowedOrigin: string): Response => {
+const rejected = (retryAfterSeconds: number, request: Request, allowedOrigins: AllowedOrigins): Response => {
   const origin = request.headers.get("origin");
   return new Response(JSON.stringify({ message: "Checkout is temporarily busy." }), {
     status: 429,
@@ -71,7 +73,7 @@ const rejected = (retryAfterSeconds: number, request: Request, allowedOrigin: st
       "Retry-After": String(retryAfterSeconds),
       "X-Content-Type-Options": "nosniff",
       "X-Frame-Options": "DENY",
-      ...(origin === allowedOrigin ? { "Access-Control-Allow-Origin": allowedOrigin, Vary: "Origin" } : {}),
+      ...corsOriginHeaders(origin, allowedOrigins),
     },
   });
 };
@@ -79,7 +81,7 @@ const rejected = (retryAfterSeconds: number, request: Request, allowedOrigin: st
 export const withCheckoutAdmission = (
   handler: Handler,
   controller: CheckoutAdmissionController,
-  allowedOrigin: string,
+  allowedOrigin: AllowedOrigins,
 ): Handler => async (request) => {
   if (request.method !== "POST") return handler(request);
   const admission = controller.acquire();

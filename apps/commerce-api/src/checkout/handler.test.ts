@@ -62,18 +62,27 @@ test("checkout handler maps disabled commerce to an undiscoverable response", as
   assert.equal(response.status, 404);
 });
 
-test("checkout handler allows only the configured private storefront origin", async () => {
+test("checkout preflight allows only exact configured private storefront origins and request headers", async () => {
   const checkout = { async initiate() { throw new Error("must not run"); } };
-  const allowed = "https://preview.example";
-  const preflight = await handleCheckoutRequest(new Request("https://api.example/checkout", {
-    method: "OPTIONS", headers: { Origin: allowed },
-  }), checkout, { allowedOrigin: allowed });
-  assert.equal(preflight.status, 204);
-  assert.equal(preflight.headers.get("access-control-allow-origin"), allowed);
+  const allowed = [
+    "https://4075e95d.cyph1-commerce-ui-staging.pages.dev",
+    "https://codex-public-storefront-chec.cyph1-commerce-ui-staging.pages.dev",
+  ];
+  for (const origin of allowed) {
+    const preflight = await handleCheckoutRequest(new Request("https://api.example/checkout", {
+      method: "OPTIONS", headers: { Origin: origin, "Access-Control-Request-Method": "POST", "Access-Control-Request-Headers": "content-type,idempotency-key" },
+    }), checkout, { allowedOrigins: allowed });
+    assert.equal(preflight.status, 204);
+    assert.equal(preflight.headers.get("access-control-allow-origin"), origin);
+    assert.equal(preflight.headers.get("access-control-allow-methods"), "POST, OPTIONS");
+    assert.equal(preflight.headers.get("access-control-allow-headers"), "Content-Type, Idempotency-Key");
+    assert.equal(preflight.headers.get("vary"), "Origin");
+  }
   const denied = await handleCheckoutRequest(new Request("https://api.example/checkout", {
     method: "OPTIONS", headers: { Origin: "https://untrusted.example" },
-  }), checkout, { allowedOrigin: allowed });
+  }), checkout, { allowedOrigins: allowed });
   assert.equal(denied.status, 403);
+  assert.equal(denied.headers.get("access-control-allow-origin"), null);
 });
 
 import { handleCheckoutQuoteRequest } from "./handler.js";
@@ -90,4 +99,24 @@ test("shipping quote endpoint applies origin/method/schema checks and contains n
   assert.equal((await response.json() as { deliveryMinor: number }).deliveryMinor, 1499);
   assert.equal((await handleCheckoutQuoteRequest(new Request("https://api.example/checkout/quote"), quote, options)).status, 405);
   assert.equal((await handleCheckoutQuoteRequest(request({ productSlug: "fixture", quantity: 1, countryCode: "DE" }), { quote: async () => { throw new CheckoutError("unavailable", "Not approved."); } }, options)).status, 409);
+});
+
+test("shipping quote preflight allows configured preview origin and rejects an unlisted origin", async () => {
+  const preview = "https://4075e95d.cyph1-commerce-ui-staging.pages.dev";
+  const branch = "https://codex-public-storefront-chec.cyph1-commerce-ui-staging.pages.dev";
+  const service: Pick<CheckoutService, "quote"> = { quote: async () => { throw new Error("preflight must not quote"); } };
+  const options = { allowedOrigins: [preview, branch] };
+  const preflight = await handleCheckoutQuoteRequest(new Request("https://api.example/checkout/quote", {
+    method: "OPTIONS", headers: { Origin: preview, "Access-Control-Request-Method": "POST", "Access-Control-Request-Headers": "content-type" },
+  }), service, options);
+  assert.equal(preflight.status, 204);
+  assert.equal(preflight.headers.get("access-control-allow-origin"), preview);
+  assert.equal(preflight.headers.get("access-control-allow-methods"), "POST, OPTIONS");
+  assert.equal(preflight.headers.get("access-control-allow-headers"), "Content-Type, Idempotency-Key");
+  assert.equal(preflight.headers.get("access-control-max-age"), "600");
+  const denied = await handleCheckoutQuoteRequest(new Request("https://api.example/checkout/quote", {
+    method: "OPTIONS", headers: { Origin: "https://untrusted.example", "Access-Control-Request-Method": "POST" },
+  }), service, options);
+  assert.equal(denied.status, 403);
+  assert.equal(denied.headers.get("access-control-allow-origin"), null);
 });

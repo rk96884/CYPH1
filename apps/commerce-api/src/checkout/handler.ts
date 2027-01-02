@@ -1,7 +1,9 @@
 import { CheckoutError, type CheckoutResult, type CheckoutService, type InitiateCheckoutInput } from "./service.js";
+import { corsOriginHeaders, rejectsOrigin, type AllowedOrigins } from "./cors.js";
 
 type CheckoutInitiator = Readonly<{ initiate(input: InitiateCheckoutInput): Promise<CheckoutResult> }>;
-type CheckoutHttpOptions = Readonly<{ allowedOrigin?: string }>;
+type CheckoutHttpOptions = Readonly<{ allowedOrigin?: string; allowedOrigins?: readonly string[] }>;
+const configuredOrigins = (options: CheckoutHttpOptions): AllowedOrigins => options.allowedOrigins ?? options.allowedOrigin ?? [];
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
 const validCheckoutInput = (value: unknown): value is Omit<InitiateCheckoutInput, "idempotencyKey"> => {
@@ -34,8 +36,9 @@ const errorStatus = (error: CheckoutError): number => ({ disabled: 404, invalid_
 
 export const handleCheckoutRequest = async (request: Request, checkout: CheckoutInitiator, options: CheckoutHttpOptions = {}): Promise<Response> => {
   const origin = request.headers.get("origin");
-  const corsHeaders: Record<string, string> = options.allowedOrigin && origin === options.allowedOrigin ? { "Access-Control-Allow-Origin": options.allowedOrigin, Vary: "Origin" } : {};
-  if (origin && options.allowedOrigin && origin !== options.allowedOrigin) return json({ message: "Origin not allowed." }, 403);
+  const allowed = configuredOrigins(options);
+  const corsHeaders = corsOriginHeaders(origin, allowed);
+  if (rejectsOrigin(origin, allowed)) return json({ message: "Origin not allowed." }, 403);
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: { ...corsHeaders, "Access-Control-Allow-Methods": "POST, OPTIONS", "Access-Control-Allow-Headers": "Content-Type, Idempotency-Key", "Access-Control-Max-Age": "600" } });
   if (request.method !== "POST") return json({ message: "Method not allowed." }, 405, { ...corsHeaders, Allow: "POST, OPTIONS" });
   const contentType = request.headers.get("content-type")?.toLowerCase() ?? "";
@@ -58,9 +61,10 @@ export const handleCheckoutRequest = async (request: Request, checkout: Checkout
 /** Quote and payment creation share the same request bounds, origin and admission gate. */
 export const handleCheckoutQuoteRequest = async (request: Request, service: Pick<CheckoutService, "quote">, options: CheckoutHttpOptions = {}): Promise<Response> => {
   const origin = request.headers.get("origin");
-  const headers: Record<string, string> = options.allowedOrigin && origin === options.allowedOrigin ? { "Access-Control-Allow-Origin": options.allowedOrigin, Vary: "Origin" } : {};
-  if (origin && options.allowedOrigin && origin !== options.allowedOrigin) return json({ message: "Origin not allowed." }, 403);
-  if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: { ...headers, "Access-Control-Allow-Methods": "POST, OPTIONS", "Access-Control-Allow-Headers": "Content-Type" } });
+  const allowed = configuredOrigins(options);
+  const headers = corsOriginHeaders(origin, allowed);
+  if (rejectsOrigin(origin, allowed)) return json({ message: "Origin not allowed." }, 403, headers);
+  if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: { ...headers, "Access-Control-Allow-Methods": "POST, OPTIONS", "Access-Control-Allow-Headers": "Content-Type, Idempotency-Key", "Access-Control-Max-Age": "600" } });
   if (request.method !== "POST") return json({ message: "Method not allowed." }, 405, { ...headers, Allow: "POST, OPTIONS" });
   if (!request.headers.get("content-type")?.toLowerCase().startsWith("application/json")) return json({ message: "Invalid request." }, 400, headers);
   try {

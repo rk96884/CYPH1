@@ -189,6 +189,9 @@ jobs:
       - name: Build proposed site
         run: npm run build
 
+      - name: Test default storefront checkout remains disabled
+        run: node --test scripts/test-storefront-checkout-entry.mjs
+
       - name: Test IPL, shaving and waxing guide
         run: node --test scripts/test-ipl-vs-shaving-waxing.mjs
 
@@ -215,4 +218,7 @@ jobs:
 
       - name: Audit private commerce accessibility
         run: npm run audit:private-commerce-a11y
+
+      - name: Test staging storefront links to existing checkout
+        run: node --test scripts/test-storefront-checkout-entry.mjs
 

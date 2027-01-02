@@ -1,4 +1,5 @@
 import pg from "pg";
+import { corsOriginHeaders, rejectsOrigin, type AllowedOrigins } from "./cors.js";
 
 export type PublicOrderState = "pending" | "paid" | "cancelled";
 type Queryable = Pick<pg.Pool, "query">;
@@ -17,23 +18,23 @@ export class PostgresOrderStatusRepository {
   }
 }
 
-const headers = (origin: string | null, allowedOrigin: string): Record<string, string> => ({
+const headers = (origin: string | null, allowedOrigins: AllowedOrigins): Record<string, string> => ({
   "Cache-Control": "no-store",
   "Content-Type": "application/json; charset=utf-8",
   "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
   "Referrer-Policy": "no-referrer",
   "X-Content-Type-Options": "nosniff",
   "X-Frame-Options": "DENY",
-  ...(origin === allowedOrigin ? { "Access-Control-Allow-Origin": allowedOrigin, Vary: "Origin" } : {}),
+  ...corsOriginHeaders(origin, allowedOrigins),
 });
 
 export const handleOrderStatusRequest = async (
   request: Request,
   repository: Pick<PostgresOrderStatusRepository, "getPublicState">,
-  allowedOrigin: string,
+  allowedOrigin: AllowedOrigins,
 ): Promise<Response> => {
   const origin = request.headers.get("origin");
-  if (origin && origin !== allowedOrigin) {
+  if (rejectsOrigin(origin, allowedOrigin)) {
     return new Response(JSON.stringify({ message: "Origin not allowed." }), { status: 403, headers: headers(origin, allowedOrigin) });
   }
   if (request.method !== "GET") {

@@ -6,6 +6,7 @@ import {
   loadCustomerRouteGates,
   loadCustomerRuntimeOrigin,
   loadPrivateCheckoutFixtureEnabled,
+  loadPrivateStorefrontOrigins,
 } from "./customer-http.js";
 
 const response = (name: string) => async (): Promise<Response> => new Response(name, { status: 200 });
@@ -131,6 +132,19 @@ test("customer request URLs use only the configured public HTTPS origin", () => 
   assert.throws(() => loadCustomerRuntimeOrigin({ CUSTOMER_RUNTIME_ORIGIN: "http://commerce-api.example" }), /HTTPS origin/);
   assert.throws(() => loadCustomerRuntimeOrigin({ CUSTOMER_RUNTIME_ORIGIN: "https://commerce-api.example/path" }), /HTTPS origin/);
   assert.throws(() => customerRequestUrl(origin, "https://attacker.example/webhook"), /configured customer origin/);
+});
+
+test("private storefront CORS origins are exact HTTPS origins with legacy compatibility", () => {
+  const preview = "https://4075e95d.cyph1-commerce-ui-staging.pages.dev";
+  const branch = "https://codex-public-storefront-chec.cyph1-commerce-ui-staging.pages.dev";
+  assert.deepEqual(loadPrivateStorefrontOrigins({
+    PRIVATE_STOREFRONT_ORIGIN: "https://checkout.cyph1.co.uk",
+    PRIVATE_STOREFRONT_ORIGINS: `${preview}, ${branch}`,
+  }), ["https://checkout.cyph1.co.uk", preview, branch]);
+  assert.deepEqual(loadPrivateStorefrontOrigins({ PRIVATE_STOREFRONT_ORIGIN: "https://checkout.cyph1.co.uk" }), ["https://checkout.cyph1.co.uk"]);
+  for (const value of ["*", "http://preview.example", "https://preview.example/path", "https://user@preview.example", "https://preview.example, *"]) {
+    assert.throws(() => loadPrivateStorefrontOrigins({ PRIVATE_STOREFRONT_ORIGINS: value }), /exact HTTPS origins/);
+  }
 });
 
 test("shipping quote exposure follows the existing checkout gate", async () => {

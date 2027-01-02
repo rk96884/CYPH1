@@ -55,7 +55,7 @@ authorised test deployment requires reviewed values for:
 
 - `CUSTOMER_RUNTIME_ORIGIN`, containing only the public HTTPS origin of this
   listener (no path, query or fragment);
-- `PRIVATE_STOREFRONT_ORIGIN`;
+- `PRIVATE_STOREFRONT_ORIGINS`, a comma-separated list of exact HTTPS browser origins allowed to call checkout and order-status routes (the existing single-origin `PRIVATE_STOREFRONT_ORIGIN` remains supported);
 - `CHECKOUT_ORDER_STATUS_URL`;
 - `CHECKOUT_CANCELLATION_URL`;
 - `PAYMENT_WEBHOOK_URL`;
@@ -66,6 +66,19 @@ authorised test deployment requires reviewed values for:
 
 None may use the `PUBLIC_` prefix. Do not copy secrets into GitHub issues,
 screenshots, logs or this runbook.
+
+For a contained Cloudflare Pages staging preview, add only the exact reviewed
+preview origins to `PRIVATE_STOREFRONT_ORIGINS`; do not use a wildcard. The
+current storefront integration uses:
+
+```text
+https://4075e95d.cyph1-commerce-ui-staging.pages.dev,https://codex-public-storefront-chec.cyph1-commerce-ui-staging.pages.dev
+```
+
+This changes CORS origin matching only. Checkout exposure, commerce, private
+fixture, Mollie test and fulfilment gates remain independent and must be
+reviewed separately. Preflight accepts `POST` and the `Content-Type` and
+`Idempotency-Key` request headers used by quote/checkout calls.
 
 ## Build and start
 
